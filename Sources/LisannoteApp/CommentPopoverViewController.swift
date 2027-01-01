@@ -29,6 +29,7 @@ final class CommentTextView: NSTextView {
 /// Compact floating popover for creating, editing, or deleting a single annotation's comment.
 final class CommentPopoverViewController: NSViewController {
     private let locationSummary: String
+    private let fullQuote: String
     private let quotePreview: String
     private let initialComment: String
     private let isExisting: Bool
@@ -56,6 +57,7 @@ final class CommentPopoverViewController: NSViewController {
         self.locationSummary = parts.joined(separator: ", ")
 
         let trimmed = quote.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.fullQuote = trimmed
         if trimmed.count > 90 {
             self.quotePreview = "\"\(trimmed.prefix(87))...\""
         } else {
@@ -86,7 +88,28 @@ final class CommentPopoverViewController: NSViewController {
         quoteLabel.textColor = .tertiaryLabelColor
         quoteLabel.lineBreakMode = .byTruncatingTail
         quoteLabel.maximumNumberOfLines = 1
+        quoteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         quoteLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        // Minimal borderless icon button beside the quote preview to copy quoted text into the editor
+        let insertQuoteBtn = NSButton(frame: .zero)
+        insertQuoteBtn.target = self
+        insertQuoteBtn.action = #selector(handleInsertQuote)
+        insertQuoteBtn.isBordered = false
+        insertQuoteBtn.bezelStyle = .inline
+        insertQuoteBtn.contentTintColor = .secondaryLabelColor
+        insertQuoteBtn.toolTip = "Copy quoted text into comment"
+        if let sym = NSImage(systemSymbolName: "arrow.down.doc", accessibilityDescription: "Copy quoted text into comment") {
+            let cfg = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
+            insertQuoteBtn.image = sym.withSymbolConfiguration(cfg)
+            insertQuoteBtn.imagePosition = .imageOnly
+        } else {
+            insertQuoteBtn.title = "↓"
+            insertQuoteBtn.font = NSFont.systemFont(ofSize: 11)
+        }
+        insertQuoteBtn.isHidden = fullQuote.isEmpty
+        insertQuoteBtn.setContentHuggingPriority(.required, for: .horizontal)
+        insertQuoteBtn.translatesAutoresizingMaskIntoConstraints = false
 
         // Scrollable Enter-resistant text editor
         let scrollView = NSScrollView()
@@ -145,6 +168,7 @@ final class CommentPopoverViewController: NSViewController {
 
         root.addSubview(locLabel)
         root.addSubview(quoteLabel)
+        root.addSubview(insertQuoteBtn)
         root.addSubview(scrollView)
         root.addSubview(hintLabel)
         root.addSubview(delBtn)
@@ -157,7 +181,12 @@ final class CommentPopoverViewController: NSViewController {
 
             quoteLabel.topAnchor.constraint(equalTo: locLabel.bottomAnchor, constant: 2),
             quoteLabel.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
-            quoteLabel.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
+            quoteLabel.trailingAnchor.constraint(equalTo: insertQuoteBtn.leadingAnchor, constant: -6),
+
+            insertQuoteBtn.centerYAnchor.constraint(equalTo: quoteLabel.centerYAnchor),
+            insertQuoteBtn.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
+            insertQuoteBtn.widthAnchor.constraint(equalToConstant: 18),
+            insertQuoteBtn.heightAnchor.constraint(equalToConstant: 18),
 
             scrollView.topAnchor.constraint(equalTo: quoteLabel.bottomAnchor, constant: 8),
             scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
@@ -181,6 +210,21 @@ final class CommentPopoverViewController: NSViewController {
         super.viewDidAppear()
         view.window?.makeFirstResponder(textView)
         textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+    }
+
+    @objc private func handleInsertQuote() {
+        guard !fullQuote.isEmpty else { return }
+        let range = textView.selectedRange()
+        let current = textView.string as NSString
+        var insertion = fullQuote
+        if range.location > 0 && range.location <= current.length {
+            let prevChar = current.substring(with: NSRange(location: range.location - 1, length: 1))
+            if prevChar != "\n" && prevChar != " " && prevChar != "\t" {
+                insertion = "\n" + fullQuote
+            }
+        }
+        textView.insertText(insertion, replacementRange: range)
+        view.window?.makeFirstResponder(textView)
     }
 
     @objc private func handleSave() {
