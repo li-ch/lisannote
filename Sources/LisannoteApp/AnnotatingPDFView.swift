@@ -5,6 +5,7 @@ import LisannoteCore
 protocol AnnotatingPDFViewDelegate: AnyObject {
     func pdfView(_ view: AnnotatingPDFView, didSelectNewText quote: String, page: PDFPage, rects: [CGRect], anchorRectInView: NSRect)
     func pdfView(_ view: AnnotatingPDFView, didClickAnnotationID id: UUID, anchorRectInView: NSRect)
+    func pdfViewDidClickBlankCanvas(_ view: AnnotatingPDFView)
     func pdfViewDidRequestOpen(_ view: AnnotatingPDFView)
     func pdfViewDidRequestSaveAsBundle(_ view: AnnotatingPDFView)
     func pdfViewDidRequestConsolidate(_ view: AnnotatingPDFView)
@@ -168,8 +169,10 @@ final class AnnotatingPDFView: PDFView {
                 if let hit = findLisannoteHighlight(at: pointOnPage, on: page) {
                     let anchorInView = convert(hit.bounds, from: page)
                     annotDelegate?.pdfView(self, didClickAnnotationID: hit.id, anchorRectInView: anchorInView)
+                    return
                 }
             }
+            annotDelegate?.pdfViewDidClickBlankCanvas(self)
         }
     }
 

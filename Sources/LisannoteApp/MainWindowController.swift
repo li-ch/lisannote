@@ -28,6 +28,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSPopove
 
     private var activePopover: NSPopover?
     private var pendingDraftContext: (page: Int, rects: [PDFBox], quote: String, location: AnnotationLocation)?
+    private var lastAppActivationTime: TimeInterval = 0
 
     // Disk change monitoring (keeps displayed PDF frozen and alerts user)
     private var fileWatcher: DispatchSourceFileSystemObject?
@@ -69,6 +70,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSPopove
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleAppDidBecomeActive),
+            name: NSApplication.didBecomeActiveNotification,
+            object: nil
+        )
         setupUI()
     }
 
@@ -77,7 +84,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSPopove
     }
 
     deinit {
+        NotificationCenter.default.removeObserver(self)
         stopWatchingFile()
+    }
+
+    @objc private func handleAppDidBecomeActive() {
+        lastAppActivationTime = ProcessInfo.processInfo.systemUptime
     }
 
     private func setupUI() {
@@ -655,6 +667,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSPopove
         )
     }
 
+    func pdfViewDidClickBlankCanvas(_ view: AnnotatingPDFView) {
+        guard activePopover != nil else { return }
+        if ProcessInfo.processInfo.systemUptime - lastAppActivationTime < 0.25 {
+            return
+        }
+        closeActivePopover(discardDraft: true)
+    }
+
     private func showCommentPopover(
         location: AnnotationLocation,
         quote: String,
@@ -673,7 +693,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSPopove
 
         let popover = NSPopover()
         popover.contentViewController = vc
-        popover.behavior = .transient
+        popover.behavior = .applicationDefined
         popover.animates = true
         popover.delegate = self
 
@@ -820,9 +840,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSPopove
             pdfFileName: pdfDisplayName,
             annotations: annotations
         )
+        let clipboardText = "Save and address the comments.\n\n" + markdown
         let pb = NSPasteboard.general
         pb.clearContents()
-        pb.setString(markdown, forType: .string)
+        pb.setString(clipboardText, forType: .string)
         showToast("Copied \(annotations.count) annotations to clipboard")
     }
 
